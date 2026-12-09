@@ -111,7 +111,8 @@ function LightUpBoardWidget:paintTo(bb, x, y)
     local board = self.board
     local n     = board.n
     local cell  = self.cell
-    local thin  = 1
+    -- Display setting: thick grid lines (game_display.lua, loaded by the screen).
+    local thin  = require("game_display").lineWidth(1)
 
     bb:paintRect(x, y, self.w, self.h, C_BG)
 

@@ -18,6 +18,7 @@ local _               = require("i18n")
 local T               = require("ffi/util").template
 
 local ScreenBase         = require("screen_base")
+local BoardZoom          = require("board_zoom")
 local MenuHelper         = require("menu_helper")
 local GenProgress        = require("gen_progress")
 local LightUpBoard       = lrequire("board")
@@ -107,13 +108,21 @@ function LightUpScreen:buildLayout()
     local frame_pad   = Size.padding.large
     local frame_extra = 2 * frame_pad
     local budget_w, budget_h = self:getBoardBudget(title_bar, controls)
-    self.board_widget = LightUpBoardWidget:new{
-        board      = self.board,
-        max_width  = math.max(budget_w - frame_extra, 80),
-        max_height = math.max(budget_h - frame_extra, 80),
-        cellTapCallback  = function(r, c) self:onCellTap(r, c) end,
-        cellHoldCallback = function(r, c) self:onCellHold(r, c) end,
-    }
+    local function makeWidget(scale)
+        return LightUpBoardWidget:new{
+            board      = self.board,
+            max_width  = math.floor(math.max(budget_w - frame_extra, 80) * scale),
+            max_height = math.floor(math.max(budget_h - frame_extra, 80) * scale),
+            cellTapCallback  = function(r, c) self:onCellTap(r, c) end,
+            cellHoldCallback = function(r, c) self:onCellHold(r, c) end,
+        }
+    end
+    self.board_widget = makeWidget(1)
+    -- 14×14 has cells of 5-6 mm.
+    BoardZoom.attach(self, self.board_widget, {
+        cell   = self.board_widget.cell,
+        build  = makeWidget,
+    })
     local board_frame = FrameContainer:new{
         padding    = frame_pad,
         margin     = 0,
@@ -167,11 +176,20 @@ function LightUpScreen:onCheck()
 end
 
 function LightUpScreen:onReveal()
+    -- Records: a puzzle finished by the reveal is not the player's.
+    self:markAssisted()
     self.board:reveal()
     self.board_widget:refresh()
     self:updateStatus(_("Solution revealed."))
     self.plugin:saveState(self.board:serialize())
     self:refreshActionBar()
+end
+
+-- Records (game-common's puzzle_stats.lua): nil until the player solves the
+-- puzzle; Show solution fills the grid, so onReveal marks the puzzle assisted first.
+function LightUpScreen:solveRecord()
+    if not self.board.won then return nil end
+    return { size = T("%1×%1", self.board.n), level = self.plugin:getSetting("difficulty", "medium") }
 end
 
 function LightUpScreen:isRoundOver()
